@@ -2,6 +2,12 @@
 
 Offline-capable web app (PWA): ASL Sequence of Play tracker, IFT / Morale / Rally / Close Combat engine, and a searchable rulebook digest with chart tables.
 
+## Rules in play
+- **Game picker** (top bar): core ASL or any of 23 HASL and Chapter Z modules. A module's own rules sit above the core rules.
+- **Rules in Play tab**: switch optional chapters E, F, G, H, J, K, W and the published HASL errata on or off, and type in your own house rules and scenario SSRs (with the rule numbers they change and, optionally, the phase they belong to). These are saved on the device.
+- Precedence: your rules > errata > module > optional chapters > core A-D. Wherever a higher layer names a rule (Turn Phases, Rules Library, the rule drawer), it is flagged and shown next to the base rule.
+- **Ask tab**: ask a rules question in plain English. Answers use only the rules in play and cite both the base rule and whatever changes it. Inside the Claude app it uses Claude directly; on GitHub Pages it needs your own Anthropic API key (Ask tab > Claude API key), which stays on the device and is sent only to api.anthropic.com. Ask needs a connection; everything else works offline.
+
 ## Files
 - `index.html` : the entire app (rule data embedded, about 3 MB)
 - `manifest.webmanifest`, `icon-*.png`, `apple-touch-icon.png` : install metadata
