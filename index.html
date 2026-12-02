@@ -157,10 +157,14 @@ footer{max-width:1100px;margin:0 auto;padding:6px 14px 30px;color:var(--muted);f
 .sc-img{display:block;max-width:100%;height:auto;margin:8px 0;border:1px solid var(--line);border-radius:4px;background:#fff;cursor:zoom-in}
 .sc-tag{font-size:11px;color:var(--muted);margin-left:6px}
 .sc-note{font-size:.85rem;margin:4px 0 10px}
-#scLb{position:fixed;inset:0;background:rgba(0,0,0,.88);z-index:9999;overflow:auto;display:none;padding:12px}
-#scLb.on{display:block}#scLb img{background:#fff;max-width:none;display:block;margin:0 auto;cursor:zoom-out}
-#scLb img.fit{max-width:100%;height:auto;cursor:zoom-in}
-#scLb .scx{position:fixed;top:8px;right:12px;z-index:10000;font-size:16px;padding:8px 14px}
+#lb{position:fixed;display:none;z-index:9999;left:5vw;top:8vh;width:760px;height:70vh;min-width:220px;min-height:150px;max-width:100vw;background:var(--card,#fff);border:1px solid var(--line,#999);border-radius:10px;box-shadow:0 12px 40px rgba(0,0,0,.45);resize:both;overflow:hidden;flex-direction:column}
+#lb.on{display:flex}
+#lbH{cursor:move;display:flex;align-items:center;gap:6px;padding:5px 6px 5px 10px;background:var(--accent,#3b4a6b);color:var(--accent-ink,#fff);user-select:none;touch-action:none;font-size:.85rem}
+#lbT{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+#lbH button{font:inherit;font-size:.8rem;line-height:1.3;padding:2px 8px;min-width:0;border:1px solid rgba(255,255,255,.55);background:rgba(255,255,255,.16);color:inherit;border-radius:6px;cursor:pointer}
+#lbZ{min-width:3.2em;text-align:center;font-variant-numeric:tabular-nums}
+#lbB{flex:1;overflow:auto;background:#fff;cursor:grab;touch-action:pan-x pan-y}
+#lbI{display:block;max-width:none;margin:0 auto;user-select:none;-webkit-user-drag:none}
 
 /* ---- ASL RB skin (rulebook cover palette) ---- */
 .skin-sel{font:inherit;font-size:.78rem;padding:3px 6px;border-radius:99px}
@@ -599,7 +603,7 @@ footer{max-width:1100px;margin:0 auto;padding:6px 14px 30px;color:var(--muted);f
 
 <footer><details style="margin-bottom:8px"><summary style="cursor:pointer">Version history</summary><div class="rt small" id="verLog" style="margin-top:6px"></div></details>Rule text comes from a paraphrased digest of the ASL Rulebook (eASLRB v3.14). It is a play aid, not a replacement for the rulebook: when a result matters, confirm it in the ASLRB and the current errata.</footer>
 
-<div id="scLb" role="dialog" aria-label="Zoom"><button class="scx pillbtn" type="button" id="scClose">Close</button><img alt="" id="scLbImg" class="fit"></div>
+<div id="lb" role="dialog" aria-label="Chart viewer"><div id="lbH"><span id="lbT">Chart</span><button type="button" id="lbZo" title="Zoom out">−</button><span id="lbZ">Fit</span><button type="button" id="lbZi" title="Zoom in">+</button><button type="button" id="lbFit">Fit</button><button type="button" id="lb100">100%</button><button type="button" id="lbX" title="Close">✕</button></div><div id="lbB"><img id="lbI" alt="" draggable="false"></div></div>
 <aside class="drawer" id="drawer" hidden>
   <div class="dh"><b id="dTitle"></b><button class="btn sm" id="dClose">Close</button></div>
   <div class="db rt" id="dBody"></div>
@@ -1405,11 +1409,56 @@ function scWire(){
 }
 document.addEventListener("click", function(e){
   var im = e.target.closest("img.sc-img"); if(!im) return;
-  $("#scLbImg").src = im.src; $("#scLbImg").className = "fit"; $("#scLb").classList.add("on");
+  openViewer(im.src, im.alt || (im.closest("figure") && im.closest("figure").querySelector("figcaption") || {}).textContent || "");
 });
-$("#scLbImg").addEventListener("click", function(){ this.classList.toggle("fit"); });
-$("#scClose").addEventListener("click", function(){ $("#scLb").classList.remove("on"); });
-document.addEventListener("keydown", function(e){ if(e.key === "Escape") $("#scLb").classList.remove("on"); });
+document.addEventListener("keydown", function(e){ if(e.key === "Escape") $("#lb").classList.remove("on"); });
+/* ---------- Floating chart viewer: drag, resize, zoom ---------- */
+var VW = { z: null };
+function vwApply(){
+  var im = $("#lbI"), b = $("#lbB"); if(!im.naturalWidth) return;
+  var fitZ = Math.min(1, (b.clientWidth - 4) / im.naturalWidth);
+  var z = VW.z == null ? fitZ : VW.z;
+  im.style.width = Math.round(im.naturalWidth * z) + "px";
+  $("#lbZ").textContent = VW.z == null ? "Fit" : Math.round(z * 100) + "%";
+}
+function vwZoom(f, cx, cy){
+  var im = $("#lbI"), b = $("#lbB"); if(!im.naturalWidth) return;
+  var old = VW.z == null ? Math.min(1, (b.clientWidth - 4) / im.naturalWidth) : VW.z, nz = Math.max(0.1, Math.min(6, old * f));
+  var r = b.getBoundingClientRect(), px = cx == null ? b.clientWidth / 2 : cx - r.left, py = cy == null ? b.clientHeight / 2 : cy - r.top;
+  var ux = (b.scrollLeft + px) / old, uy = (b.scrollTop + py) / old;
+  VW.z = nz; vwApply(); b.scrollLeft = ux * nz - px; b.scrollTop = uy * nz - py;
+}
+function openViewer(src, title){
+  var lb = $("#lb"), im = $("#lbI");
+  if(!lb.classList.contains("on") && !lb.dataset.placed){
+    var w = Math.min(820, innerWidth - 24), h = Math.min(Math.round(innerHeight * 0.72), innerHeight - 24);
+    lb.style.width = w + "px"; lb.style.height = h + "px"; lb.style.left = Math.max(8, (innerWidth - w) / 2) + "px"; lb.style.top = Math.max(8, (innerHeight - h) / 3) + "px"; lb.dataset.placed = 1;
+  }
+  VW.z = null; $("#lbT").textContent = title || "Chart"; im.onload = function(){ vwApply(); $("#lbB").scrollTop = 0; $("#lbB").scrollLeft = 0; };
+  im.src = src; lb.classList.add("on"); if(im.complete) vwApply();
+}
+$("#lbX").onclick = function(){ $("#lb").classList.remove("on"); };
+$("#lbZi").onclick = function(){ vwZoom(1.25); };
+$("#lbZo").onclick = function(){ vwZoom(0.8); };
+$("#lbFit").onclick = function(){ VW.z = null; vwApply(); };
+$("#lb100").onclick = function(){ vwZoom(1 / (VW.z == null ? Math.min(1, ($("#lbB").clientWidth - 4) / $("#lbI").naturalWidth) : VW.z)); };
+$("#lbB").addEventListener("wheel", function(e){ if(!(e.ctrlKey || e.metaKey)) return; e.preventDefault(); vwZoom(e.deltaY < 0 ? 1.12 : 0.89, e.clientX, e.clientY); }, { passive: false });
+$("#lbB").addEventListener("dblclick", function(e){ vwZoom(VW.z == null ? 2 : 1.6, e.clientX, e.clientY); });
+(function(){
+  var lb = $("#lb"), h = $("#lbH"), d = null;
+  h.addEventListener("pointerdown", function(e){ if(e.target.closest("button")) return; d = { x: e.clientX, y: e.clientY, l: lb.offsetLeft, t: lb.offsetTop }; h.setPointerCapture(e.pointerId); });
+  h.addEventListener("pointermove", function(e){ if(!d) return; lb.style.left = Math.min(innerWidth - 60, Math.max(-lb.offsetWidth + 80, d.l + e.clientX - d.x)) + "px"; lb.style.top = Math.min(innerHeight - 40, Math.max(0, d.t + e.clientY - d.y)) + "px"; });
+  h.addEventListener("pointerup", function(){ d = null; });
+  var b = $("#lbB"), pan = null, pts = {}, pinch = null;
+  b.addEventListener("pointerdown", function(e){ pts[e.pointerId] = e; if(Object.keys(pts).length === 2){ var p = Object.values(pts); pinch = Math.hypot(p[0].clientX - p[1].clientX, p[0].clientY - p[1].clientY); pan = null; return; } if(e.pointerType === "mouse"){ pan = { x: e.clientX, y: e.clientY, l: b.scrollLeft, t: b.scrollTop }; b.setPointerCapture(e.pointerId); b.style.cursor = "grabbing"; } });
+  b.addEventListener("pointermove", function(e){ if(pts[e.pointerId]) pts[e.pointerId] = e;
+    if(pinch && Object.keys(pts).length === 2){ var p = Object.values(pts), dd = Math.hypot(p[0].clientX - p[1].clientX, p[0].clientY - p[1].clientY); if(dd > 0){ vwZoom(dd / pinch, (p[0].clientX + p[1].clientX) / 2, (p[0].clientY + p[1].clientY) / 2); pinch = dd; } return; }
+    if(pan){ b.scrollLeft = pan.l - (e.clientX - pan.x); b.scrollTop = pan.t - (e.clientY - pan.y); } });
+  var up = function(e){ delete pts[e.pointerId]; if(Object.keys(pts).length < 2) pinch = null; pan = null; b.style.cursor = ""; };
+  b.addEventListener("pointerup", up); b.addEventListener("pointercancel", up);
+  if(window.ResizeObserver) new ResizeObserver(function(){ if(VW.z == null) vwApply(); }).observe(b);
+})();
+
 function renderScansTab(){ if(!scBuilt){ scBuilt = true; scWire(); } renderScans(); }
 function renderCounters(){ var el = $("#cnList"); if(!el.innerHTML) el.innerHTML = scImgs(SCD.counters, "Appendix 1 counter examples"); }
 function renderOba(){ var el = $("#obList"); if(!el.innerHTML) el.innerHTML = scImgs(SCD.oba, "OBA/Overrun flow chart"); }
