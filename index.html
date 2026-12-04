@@ -220,7 +220,7 @@ footer{max-width:1100px;margin:0 auto;padding:6px 14px 30px;color:var(--muted);f
   <div class="top">
     <a class="homelink" href="https://bigsquishybrain-hash.github.io/Rules-Desk/" title="Back to the Rules Desk launcher">&#8592; All games</a>
     <h1>ASL Rules Assistant<small id="srcnote"></small></h1>
-    <label class="modpick">Game <select id="modSel" aria-label="Module or game"></select></label><details class="optdd" id="optDD"><summary id="optSum">Optional chapters</summary><div class="optpanel" id="optG"></div></details>
+    <label class="modpick">Game <select id="modSel" aria-label="Module or game"></select></label><label class="modpick">Scenario <select id="hdrScen" aria-label="Scenario"></select></label><button type="button" class="optdd-btn" id="scMan" title="Add or manage your scenarios">Scenarios…</button><details class="optdd" id="optDD"><summary id="optSum">Optional chapters</summary><div class="optpanel" id="optG"></div></details>
     <span class="spacer"></span>
     <div class="dice" title="Quick dice roller">
       <span class="die w" id="hw">–</span><span class="die c" id="hc">–</span><span class="dsum" id="hs"></span>
@@ -1747,7 +1747,9 @@ function refsOf(text){ var out = [], m; DOT.lastIndex = 0; while((m = DOT.exec(t
 D.sections.forEach(function(s){ if(s._tag !== "core" && s._tag !== "x") s._refs = refsOf(s.body); });
 var LAYCLASS = { house: "house", scenario: "scn", errata: "err", module: "mod" };
 var TOUCH = [];
-function houseOn(){ return IP.house ? HOUSE.filter(function(h){ return h.on !== false && (!h.mod || h.mod === IP.mod); }) : []; }
+var SCENS = ld("scens", []);
+function scenEntry(){ var sc = IP.scen && SCENS.filter(function(x){ return x.id === IP.scen; })[0]; if(!sc || !(sc.text || sc.changes)) return []; return [{ id: "scen-" + sc.id, kind: "scenario", mod: "", sec: sc.id, title: sc.name + " (scenario rules)", changes: sc.changes || "", text: sc.text || "", on: true }]; }
+function houseOn(){ return scenEntry().concat(IP.house ? HOUSE.filter(function(h){ return h.on !== false && (!h.mod || h.mod === IP.mod); }) : []); }
 function rebuildTouch(){
   TOUCH = [];
   houseOn().forEach(function(h){
@@ -2159,7 +2161,83 @@ function hdrSync(){
 hdrEl("optG").addEventListener("change", function(e){ var k = e.target.getAttribute("data-hopt"); if(k){ IP.opts[k] = e.target.checked; changed(); } });
 hdrEl("optDD").addEventListener("toggle", function(){ if(this.open){ var p = hdrEl("optG"); p.classList.remove("r"); if(this.getBoundingClientRect().left + Math.min(360, innerWidth * .86) > innerWidth - 8) p.classList.add("r"); } });
 document.addEventListener("click", function(e){ var dd = hdrEl("optDD"); if(dd.open && !e.target.closest("#optDD")) dd.open = false; });
-var hdrChanged = changed; changed = function(){ hdrChanged.apply(this, arguments); hdrSync(); };
+
+/* ---- scenario loader: add scenarios on demand, kept in this browser ---- */
+(function(){
+  var st = document.createElement("style");
+  st.textContent = ".optdd-btn{cursor:pointer;font-size:.8rem;font-weight:600;color:var(--accent);border:1px solid var(--line);border-radius:6px;padding:4px 9px;background:var(--surface)}" +
+    "#scDlg{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.45);display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:16px}#scDlg[hidden]{display:none}" +
+    "#scBox{background:var(--surface);color:var(--fg,inherit);border:1px solid var(--line);border-radius:10px;max-width:640px;width:100%;padding:14px 16px}" +
+    "#scBox label{display:block;font-size:.8rem;margin:8px 0 2px;color:var(--muted)}#scBox input[type=text],#scBox select,#scBox textarea{width:100%;box-sizing:border-box;font:inherit;padding:5px 7px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:inherit}" +
+    "#scBox textarea{min-height:120px}#scBox .scl{display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--line);padding:5px 0;font-size:.85rem}#scBox .scl span{flex:1;min-width:0}#scBox .scc label{display:inline-flex;gap:4px;margin:2px 10px 2px 0;color:inherit}#scBox button{cursor:pointer;font:inherit;font-size:.8rem;padding:4px 9px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--accent);font-weight:600}";
+  document.head.appendChild(st);
+  var dlg = document.createElement("div"); dlg.id = "scDlg"; dlg.hidden = true; document.body.appendChild(dlg);
+  var ed = null;
+  function saveS(){ sv("scens", SCENS); }
+  function drawSel(){
+    var el = hdrEl("hdrScen"), cur = IP.scen || "";
+    el.innerHTML = '<option value="">None picked</option>' + SCENS.map(function(x){ return '<option value="' + esc(x.id) + '">' + esc(x.id + " " + x.name) + "</option>"; }).join("");
+    el.value = SCENS.some(function(x){ return x.id === cur; }) ? cur : ""; if(!el.value && IP.scen){ IP.scen = ""; }
+  }
+  function applyScen(id){
+    IP.scen = id || ""; var sc = SCENS.filter(function(x){ return x.id === id; })[0];
+    if(sc){
+      if(sc.mod && MOD[sc.mod]){ IP.mod = sc.mod; hdrEl("modSel") && (hdrEl("modSel").value = sc.mod); MOD[sc.mod].requires.forEach(function(o){ IP.opts[o] = true; }); }
+      (sc.opts || []).forEach(function(o){ IP.opts[o] = true; });
+      try{ document.getElementById("modsel") && 0; }catch(e){}
+    }
+    changed();
+  }
+  function form(sc){
+    sc = sc || { id: "", name: "", mod: "", opts: [], text: "", changes: "" };
+    return '<h3 style="margin:0 0 6px">' + (ed ? "Edit scenario" : "Add a scenario") + '</h3><div class="small muted">Type or paste only what you have. Special rules you paste are searched and passed to Ask while the scenario is picked. Saved in this browser.</div>' +
+      '<label>Scenario ID</label><input type="text" id="scI" value="' + esc(sc.id) + '" placeholder="e.g. A12 or FrF 5">' +
+      '<label>Name</label><input type="text" id="scN" value="' + esc(sc.name) + '" placeholder="Scenario name">' +
+      '<label>Module or game (optional)</label><select id="scM"><option value="">ASL core</option>' + L.mods.map(function(m){ return '<option value="' + esc(m.id) + '"' + (m.id === sc.mod ? " selected" : "") + ">" + esc(m.name) + "</option>"; }).join("") + "</select>" +
+      '<label>Optional chapters this scenario uses</label><div class="scc">' + L.opts.map(function(o){ return '<label><input type="checkbox" data-sco="' + esc(o.id) + '"' + ((sc.opts || []).indexOf(o.id) > -1 ? " checked" : "") + "> " + esc(o.id + " " + (o.label || "")) + "</label>"; }).join("") + "</div>" +
+      '<label>Special rules (SSRs), pasted text</label><textarea id="scT" placeholder="Paste the scenario special rules, victory conditions or notes">' + esc(sc.text) + "</textarea>" +
+      '<label>Rules these touch (optional, e.g. A.7, D.3, B23.2)</label><input type="text" id="scC" value="' + esc(sc.changes) + '">' +
+      '<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button id="scSave" type="button">Save scenario</button><button id="scBack" type="button">Back to list</button></div><div class="small muted" id="scMsg"></div>';
+  }
+  function list(){
+    dlg.innerHTML = '<div id="scBox"><div style="display:flex;align-items:center"><h3 style="margin:0;flex:1">Your scenarios</h3><button id="scX" type="button">Close</button></div>' +
+      (SCENS.length ? SCENS.map(function(x, i){ return '<div class="scl"><span><b>' + esc(x.id) + "</b> " + esc(x.name) + (x.mod && MOD[x.mod] ? ' <span class="muted">(' + esc(MOD[x.mod].name) + ")</span>" : "") + '</span><button data-sce="' + i + '" type="button">Edit</button><button data-scd="' + i + '" type="button">Delete</button></div>'; }).join("") : '<p class="small muted">None yet. Add the ones you play. Nobody has to supply all of them.</p>') +
+      '<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button id="scNew" type="button">Add a scenario</button><button id="scExp" type="button">Export all</button><button id="scImp" type="button">Import file</button><input type="file" id="scFile" accept=".json,application/json" hidden></div><div class="small muted" id="scMsg"></div></div>';
+  }
+  function open(m){ if(m === "form") dlg.innerHTML = '<div id="scBox">' + form(ed !== null ? SCENS[ed] : null) + "</div>"; else list(); dlg.hidden = false; }
+  hdrEl("scMan").onclick = function(){ ed = null; open("list"); };
+  hdrEl("hdrScen").addEventListener("change", function(){ applyScen(this.value); });
+  dlg.addEventListener("click", function(e){
+    var t = e.target; if(t === dlg || t.id === "scX"){ dlg.hidden = true; return; }
+    if(t.id === "scNew"){ ed = null; open("form"); }
+    else if(t.id === "scBack"){ ed = null; open("list"); }
+    else if(t.getAttribute("data-sce") !== null){ ed = +t.getAttribute("data-sce"); open("form"); }
+    else if(t.getAttribute("data-scd") !== null){ var d = SCENS.splice(+t.getAttribute("data-scd"), 1)[0]; if(d && IP.scen === d.id) IP.scen = ""; saveS(); drawSel(); changed(); open("list"); }
+    else if(t.id === "scSave"){
+      var id = document.getElementById("scI").value.trim(), nm = document.getElementById("scN").value.trim();
+      if(!id || !nm){ document.getElementById("scMsg").textContent = "Needs an ID and a name."; return; }
+      var rec = { id: id, name: nm, mod: document.getElementById("scM").value, opts: [].slice.call(dlg.querySelectorAll("[data-sco]")).filter(function(c){ return c.checked; }).map(function(c){ return c.getAttribute("data-sco"); }), text: document.getElementById("scT").value.trim(), changes: document.getElementById("scC").value.trim() };
+      var dup = -1; SCENS.forEach(function(x, i){ if(x.id === id && i !== ed) dup = i; });
+      if(dup > -1){ document.getElementById("scMsg").textContent = "That ID is already saved. Edit it instead."; return; }
+      if(ed !== null) SCENS[ed] = rec; else SCENS.push(rec);
+      saveS(); ed = null; drawSel(); applyScen(rec.id); open("list");
+    }
+    else if(t.id === "scExp"){
+      var blob = new Blob([JSON.stringify(SCENS, null, 1)], { type: "application/json" }), a = document.createElement("a");
+      a.href = URL.createObjectURL(blob); a.download = "asl-scenarios.json"; document.body.appendChild(a); a.click(); a.remove();
+      var m = document.getElementById("scMsg"); if(m) m.textContent = "If the download is blocked here, copy from Import/Export in a normal browser tab.";
+    }
+    else if(t.id === "scImp"){ document.getElementById("scFile").click(); }
+  });
+  dlg.addEventListener("change", function(e){
+    if(e.target.id !== "scFile" || !e.target.files[0]) return;
+    var r = new FileReader(); r.onload = function(){ try{ var arr = JSON.parse(r.result); arr.forEach(function(x){ if(x && x.id && x.name && !SCENS.some(function(y){ return y.id === x.id; })) SCENS.push({ id: String(x.id), name: String(x.name), mod: x.mod || "", opts: x.opts || [], text: x.text || "", changes: x.changes || "" }); }); saveS(); drawSel(); open("list"); }catch(err){ var m = document.getElementById("scMsg"); if(m) m.textContent = "That file is not a scenario export."; } };
+    r.readAsText(e.target.files[0]);
+  });
+  window.hdrScenSync = drawSel;
+  drawSel();
+})();
+var hdrChanged = changed; changed = function(){ hdrChanged.apply(this, arguments); hdrSync(); if(window.hdrScenSync) window.hdrScenSync(); };
 hdrSync();
 })();
 
