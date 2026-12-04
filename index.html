@@ -201,6 +201,17 @@ footer{max-width:1100px;margin:0 auto;padding:6px 14px 30px;color:var(--muted);f
 .art-sel option{color:#14110d;background:#fff}
 :root[data-skin="asl"] .art-sel{display:inline-block}
 :root[data-skin="asl"]{--surface:rgba(255,255,255,.44);--well:rgba(255,255,255,.31)}
+
+.optdd{position:relative;display:inline-block}
+.optdd summary{cursor:pointer;font-size:.8rem;font-weight:600;color:var(--accent);border:1px solid var(--line);border-radius:6px;padding:4px 9px;list-style:none;background:var(--surface);white-space:nowrap}
+.optdd summary::-webkit-details-marker{display:none}
+.optdd summary::after{content:" \25BE"}
+.optpanel{position:absolute;z-index:40;top:calc(100% + 4px);left:0;width:min(360px,86vw);max-height:62vh;overflow:auto;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 10px;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+.optpanel.r{left:auto;right:0}
+.optpanel label{display:flex;gap:6px;padding:3px 0;font-size:.85rem;align-items:flex-start}
+.optpanel h4{margin:8px 0 2px;font-size:.75rem;color:var(--muted);text-transform:uppercase;letter-spacing:.4px}
+.optpanel .oh{font-size:.75rem;color:var(--muted)}
+.optpanel small{color:var(--muted)}
 </style>
 <style id="homelink-css">.homelink{flex:none;display:inline-flex;align-items:center;min-height:34px;padding:4px 10px;border:1px solid currentColor;border-radius:8px;font-size:14px;font-weight:600;text-decoration:none;color:inherit;opacity:.85;white-space:nowrap}.homelink:hover{opacity:1}:root[data-skin="asl"] .homelink{background:#f29a1b;border-color:#f29a1b;color:#15110d;opacity:1}:root[data-skin="asl"] .homelink:hover{background:#ffd23f;border-color:#ffd23f}</style>
 </head>
@@ -209,7 +220,7 @@ footer{max-width:1100px;margin:0 auto;padding:6px 14px 30px;color:var(--muted);f
   <div class="top">
     <a class="homelink" href="https://bigsquishybrain-hash.github.io/Rules-Desk/" title="Back to the Rules Desk launcher">&#8592; All games</a>
     <h1>ASL Rules Assistant<small id="srcnote"></small></h1>
-    <label class="modpick">Game <select id="modSel" aria-label="Module or game"></select></label>
+    <label class="modpick">Game <select id="modSel" aria-label="Module or game"></select></label><details class="optdd" id="optDD"><summary id="optSum">Optional chapters</summary><div class="optpanel" id="optG"></div></details>
     <span class="spacer"></span>
     <div class="dice" title="Quick dice roller">
       <span class="die w" id="hw">–</span><span class="die c" id="hc">–</span><span class="dsum" id="hs"></span>
@@ -2137,6 +2148,19 @@ function noClaude(){
 $("#apiKey").value = apiKey();
 try{ $("#apiModel").value = localStorage.getItem("aslra:apimodel") || "claude-sonnet-5-5"; }catch(e){}
 $("#apiSave").onclick = function(){ try{ localStorage.setItem("aslra:apikey", $("#apiKey").value.trim()); localStorage.setItem("aslra:apimodel", $("#apiModel").value); }catch(e){} $("#apiMsg").textContent = $("#apiKey").value.trim() ? "Saved on this device." : "Key removed."; $("#askNote").textContent = ""; };
+
+/* ---- header bar: optional chapters dropdown (mirrors the Rules in Play tab) ---- */
+function hdrEl(i){ return document.getElementById(i); }
+function hdrSync(){
+  var n = L.opts.filter(function(o){ return IP.opts[o.id]; }).length;
+  hdrEl("optSum").textContent = "Optional chapters" + (n ? ": " + n + " on" : "");
+  hdrEl("optG").innerHTML = '<div class="oh">Ticked chapters count as in play for search, the rule viewer and Ask. Some modules switch chapters on for you.</div>' + L.opts.map(function(o){ return '<label><input type="checkbox" data-hopt="' + esc(o.id) + '"' + (IP.opts[o.id] ? " checked" : "") + '><span>' + esc(o.label) + (o.desc ? " <small>" + esc(o.desc) + "</small>" : "") + "</span></label>"; }).join("");
+}
+hdrEl("optG").addEventListener("change", function(e){ var k = e.target.getAttribute("data-hopt"); if(k){ IP.opts[k] = e.target.checked; changed(); } });
+hdrEl("optDD").addEventListener("toggle", function(){ if(this.open){ var p = hdrEl("optG"); p.classList.remove("r"); if(this.getBoundingClientRect().left + Math.min(360, innerWidth * .86) > innerWidth - 8) p.classList.add("r"); } });
+document.addEventListener("click", function(e){ var dd = hdrEl("optDD"); if(dd.open && !e.target.closest("#optDD")) dd.open = false; });
+var hdrChanged = changed; changed = function(){ hdrChanged.apply(this, arguments); hdrSync(); };
+hdrSync();
 })();
 
 </script>
