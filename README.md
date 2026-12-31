@@ -26,3 +26,9 @@ After the first load it runs offline. Sequence of Play state is saved on the dev
 
 ## Updating
 Replace `index.html`, then change `VERSION` in `sw.js` (for example `asl-rules-v2`) and commit. Devices pick up the new copy the next time they open the app online.
+
+## Solo desks (fan rules)
+- `solo/` : ASL Solo Rules Desk. The full ASL Rules Assistant plus a switch between two fan solo systems, PBS (Play Both Sides v32) and SASL MGP / SASL++.
+- `solo-opfor/` : ASL Solo Opfor Desk. The combined opfor desk plus the same switch.
+
+PBS and SASL MGP / SASL++ are by Andrea Fantozzi and are not official MMP rules. SASL MGP / SASL++ also need the official SASL rules (chapter S), which are not included.
